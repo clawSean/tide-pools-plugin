@@ -397,7 +397,7 @@ function profileNameHint({ label, profileKey, agent, instanceId }) {
   return instanceId || null;
 }
 
-async function probeOneToken(usageUrl, { token, instanceId, source: tokenSource, agent, profileKey, label, accountId, accountPlan }) {
+export async function probeOneToken(usageUrl, { token, instanceId, source: tokenSource, agent, profileKey, label, accountId, accountPlan }) {
   const data = await fetchJson(usageUrl, token, accountId);
   const windows = parseUsageResponse(data);
 
@@ -413,6 +413,8 @@ async function probeOneToken(usageUrl, { token, instanceId, source: tokenSource,
     displayName,
     plan: data?.plan_type || data?.plan || data?.subscription || accountPlan || null,
     windows,
+    billing: Number.isFinite(Number(data?.credits?.balance)) && data?.credits?.balance != null
+      ? [{ type: "balance", amount: Number(data.credits.balance), unit: "credits" }] : [],
     error: windows.length ? null : "Usage endpoint returned no recognizable windows",
     meta: {
       rawKeys: Object.keys(data || {}),

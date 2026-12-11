@@ -1,9 +1,11 @@
 {
   "id": "tide-pools",
   "name": "Tide Pools",
-  "version": "2.0.0",
-  "description": "Direct /tide_pool (plus aliases) and /quota_all commands for provider quota windows without LLM inference.",
-  "activation": { "onStartup": true },
+  "version": "2.1.0",
+  "description": "Account-aware /tidepools and /quota_all provider quota reports, including native Claude rate-limit probes.",
+  "activation": {
+    "onStartup": true
+  },
   "configSchema": {
     "type": "object",
     "additionalProperties": false,

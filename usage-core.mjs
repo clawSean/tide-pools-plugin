@@ -45,7 +45,8 @@ function readCache(cachePath, ttlMs, cacheKey = null) {
 function writeCache(cachePath, snapshot, cacheKey = null) {
   try {
     fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    fs.writeFileSync(cachePath, JSON.stringify({ cachedAtMs: Date.now(), snapshot, cacheKey }));
+    fs.writeFileSync(cachePath, JSON.stringify({ cachedAtMs: Date.now(), snapshot, cacheKey }), { mode: 0o600 });
+    fs.chmodSync(cachePath, 0o600);
   } catch {
     // best-effort cache
   }
@@ -133,7 +134,7 @@ export async function collectUsageSnapshot(opts = {}) {
     : DEFAULT_CACHE_TTL_MS;
   const cachePath = resolveCachePath(opts.cachePath);
   const bypassCache = opts.bypassCache === true;
-  const cacheKey = { includeVenice, includeEnrichment, anthropicSource };
+  const cacheKey = { version: 3, stateDir: process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || os.homedir(), includeVenice, includeEnrichment, anthropicSource, lookbackHours: opts.enrichmentLookbackHours || 24 };
 
   // Check cache
   if (!bypassCache) {
@@ -148,7 +149,7 @@ export async function collectUsageSnapshot(opts = {}) {
 
   // Layer 1 + Layer 2 in parallel (enrichment is independent of adapters)
   const [resolved, enrichment] = await Promise.all([
-    resolveAll({ includeVenice, anthropicSource }),
+    resolveAll({ includeVenice, anthropicSource, bypassCache }),
     includeEnrichment
       ? safeCollectEnrichment({ lookbackHours: opts.enrichmentLookbackHours })
       : null,
@@ -156,7 +157,7 @@ export async function collectUsageSnapshot(opts = {}) {
 
   const snapshot = {
     generatedAt: new Date().toISOString(),
-    version: "2.0.0",
+    version: "2.1.0",
     providers: resolved.providers,
     adapterResults: resolved.adapterResults,
     enrichment,
@@ -230,6 +231,17 @@ function formatProviderLine(p) {
   const name = p.displayName || p.provider || "Unknown provider";
   const plan = p.plan ? ` [${p.plan}]` : "";
   const sourceTag = p.source ? ` — via ${formatSourceName(p.source)}` : "";
+
+  if (p.profileScoped && !p.openrouter) {
+    if (p.error) return `• **${name}${plan}**: unavailable — ${p.error}`;
+    const chunks = (p.windows || []).map(w => `${w.label}: ${w.leftPercent ?? "?"}% left (${countdown(w.resetAt)})`);
+    for (const b of p.billing || []) {
+      if (b.type === "balance") chunks.push(`${b.amount} ${b.unit} balance`);
+      if (b.type === "budget") chunks.push(`${b.used} / ${b.limit} ${b.unit}`);
+    }
+    if (p.summary) chunks.push(p.summary);
+    return `• **${name}${plan}**: ${chunks.join(" | ") || "Quota unavailable"}`;
+  }
 
   // Venice is special: uses Diem balance + rate limits
   if (p.provider === "venice") {
@@ -369,6 +381,10 @@ export async function formatUsageReport(snapshot, opts = {}) {
 
   const lines = [heading, "", "🛰️ **Providers**"];
   const providers = Array.isArray(snapshot?.providers) ? snapshot.providers : [];
+
+  for (const result of snapshot?.adapterResults || []) {
+    if (result.warnings?.length) lines.push(`⚠️ Partial coverage: ${result.warnings.join("; ")}`);
+  }
 
   if (!providers.length) {
     lines.push("• **No provider usage data found** (credentials/scope may be missing)");

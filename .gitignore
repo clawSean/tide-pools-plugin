@@ -1,3 +1,8 @@
 node_modules/
 *.tgz
 .DS_Store
+VISION.md
+STATUS.md
+LOG.md
+DECISIONS.md
+resources/

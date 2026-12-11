@@ -76,28 +76,7 @@ export async function probe(opts = {}) {
 
     const rawProviders = parsed?.usage?.providers || [];
 
-    const providers = rawProviders.map((p) => {
-      const windows = (p.windows || []).map((w) => ({
-        label: w.label || "window",
-        usedPercent: w.usedPercent ?? null,
-        leftPercent:
-          typeof w.usedPercent === "number"
-            ? Math.max(0, 100 - Math.round(w.usedPercent))
-            : null,
-        resetAt: w.resetAt || null,
-        limit: w.limit ?? null,
-        remaining: w.remaining ?? null,
-        used: w.used ?? null,
-      }));
-
-      return {
-        provider: p.provider || "unknown",
-        displayName: p.displayName || p.provider || "Unknown",
-        plan: p.plan || null,
-        windows,
-        error: p.error || null,
-      };
-    });
+    const providers = normalizeProviders(rawProviders);
 
     return {
       available: true,
@@ -113,4 +92,33 @@ export async function probe(opts = {}) {
       source: id,
     };
   }
+}
+
+export function normalizeProviders(rawProviders) {
+  return rawProviders.map((p) => {
+      const windows = (p.windows || []).map((w) => ({
+        label: w.label || "window",
+        usedPercent: w.usedPercent ?? null,
+        leftPercent:
+          typeof w.usedPercent === "number"
+            ? Math.max(0, 100 - Math.round(w.usedPercent))
+            : null,
+        resetAt: w.resetAt || null,
+        limit: w.limit ?? null,
+        remaining: w.remaining ?? null,
+        used: w.used ?? null,
+      }));
+
+      return {
+        provider: p.provider || "unknown",
+        ...(p.instanceId || p.authProfileId ? { instanceId: p.instanceId || `${p.provider}:${p.authProfileId}` } : {}),
+        profileId: p.authProfileId || null,
+        summary: p.summary || null,
+        billing: p.billing || [],
+        displayName: p.displayName || p.provider || "Unknown",
+        plan: p.plan || null,
+        windows,
+        error: p.error || null,
+      };
+    });
 }

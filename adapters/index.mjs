@@ -10,6 +10,7 @@
  *  - Multiple auth profiles of the same provider kind each get their own row (keyed by instanceId)
  */
 
+import * as nativeProfiles from "./native-profiles.mjs";
 import * as openclawStatus from "./openclaw-status.mjs";
 import * as openaiCodexOauth from "./openai-codex-oauth.mjs";
 import * as anthropicCliUsage from "./anthropic-cli-usage.mjs";
@@ -29,6 +30,7 @@ const ADAPTERS = [
  * Run a single adapter with timeout protection.
  */
 async function runAdapter(adapter, timeoutMs = 35_000, context = {}) {
+  let timer;
   try {
     if (!adapter.module.isAvailable()) {
       return {
@@ -42,7 +44,7 @@ async function runAdapter(adapter, timeoutMs = 35_000, context = {}) {
     const result = await Promise.race([
       adapter.module.probe(context),
       new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Adapter timed out")), timeoutMs)
+        timer = setTimeout(() => reject(new Error("Adapter timed out")), timeoutMs)
       ),
     ]);
 
@@ -64,7 +66,7 @@ async function runAdapter(adapter, timeoutMs = 35_000, context = {}) {
         source: adapter.module.id,
       },
     };
-  }
+  } finally { clearTimeout(timer); }
 }
 
 /**
@@ -94,16 +96,15 @@ export function buildProviderMap(directResults) {
 }
 
 /**
- * Merge fallback adapter results into the provider map for any provider *kinds*
- * not already covered by direct adapters. Same-kind direct adapter rows are never
- * replaced — the gap check is by provider kind (p.provider), not by instance.
+ * Preserve distinct account-scoped fallback rows. Unscoped provider totals
+ * cannot replace or be assigned to an account-scoped direct measurement.
  */
-function mergeFallback(fallbackResult, providerMap, directProviders, includeVenice) {
+export function mergeFallback(fallbackResult, providerMap, directProviders, includeVenice) {
   if (!fallbackResult || fallbackResult.skipped || !fallbackResult.result?.available) return;
 
   for (const p of fallbackResult.result.providers || []) {
     const kind = p.provider;
-    if (directProviders.has(kind)) continue;
+    if (p.instanceId ? providerMap.has(p.instanceId) : directProviders.has(kind)) continue;
     if (kind.includes("venice") && !includeVenice) continue;
 
     const instKey = p.instanceId || kind;
@@ -120,8 +121,8 @@ function mergeFallback(fallbackResult, providerMap, directProviders, includeVeni
  * Resolve the best provider data by running all adapters and merging results.
  *
  * Direct adapters run first (truly in parallel). The openclaw-status fallback
- * fires concurrently but is only awaited if a direct adapter leaves a gap —
- * otherwise it finishes silently in the background.
+ * always contributes providers not covered directly. Modern SDK inventory
+ * replaces the legacy path when available.
  *
  * @param {object} opts
  * @param {boolean} opts.includeVenice - include Venice adapter (default: true)
@@ -129,6 +130,11 @@ function mergeFallback(fallbackResult, providerMap, directProviders, includeVeni
  * @returns {{ providers: object[], adapterResults: object[] }}
  */
 export async function resolveAll(opts = {}) {
+  const native = await nativeProfiles.probe(opts);
+  if (native.available) return {
+    providers: native.providers,
+    adapterResults: [{ id: nativeProfiles.id, available: true, providerCount: native.providers.length, warnings: native.warnings }],
+  };
   const includeVenice = opts.includeVenice !== false;
   const timeoutMs = opts.adapterTimeoutMs || Number(process.env.TIDE_POOLS_ADAPTER_TIMEOUT_MS || 0) || 25_000;
   const anthropicSource = String(opts.anthropicSource || "auto").toLowerCase();
@@ -157,19 +163,9 @@ export async function resolveAll(opts = {}) {
   // Collect direct provider data, keyed by instanceId to preserve same-kind profiles
   const { providerMap, directProviders } = buildProviderMap(directResults);
 
-  // Check if any direct adapter failed to produce its provider kind
-  const expectedProviders = directAdapters
-    .filter((a) => !directResults.find((r) => r.id === a.module.id)?.skipped)
-    .map((a) => a.module.provider);
-  const hasGap = expectedProviders.some((p) => !directProviders.has(p));
-
-  if (hasGap && fallbackPromise) {
-    const fallbackResult = await fallbackPromise;
-    mergeFallback(fallbackResult, providerMap, directProviders, includeVenice);
-  } else {
-    // No gap — kill the fallback's child process so it doesn't hold the event loop open
-    fallbackAc.abort();
-  }
+  // A direct success says nothing about other configured provider kinds.
+  const fallbackResult = fallbackPromise ? await fallbackPromise : null;
+  mergeFallback(fallbackResult, providerMap, directProviders, includeVenice);
 
   const providers = [...providerMap.values()].sort((a, b) => {
     if (a.sourceType === "direct" && b.sourceType !== "direct") return -1;
@@ -177,7 +173,7 @@ export async function resolveAll(opts = {}) {
     return (a.displayName || "").localeCompare(b.displayName || "");
   });
 
-  const allResults = [...directResults];
+  const allResults = [{ id: nativeProfiles.id, result: native }, ...directResults, ...(fallbackResult ? [fallbackResult] : [])];
   return {
     providers,
     adapterResults: allResults.map((ar) => ({

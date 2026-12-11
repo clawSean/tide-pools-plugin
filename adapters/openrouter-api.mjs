@@ -263,7 +263,7 @@ function profileNameHint({ label, profileKey, agent, instanceId }) {
 /**
  * Probe a single key and return a provider entry, or null if the key fails.
  */
-async function probeOneKey(base, { key, instanceId, source: keySource, agent, profileKey, label }) {
+export async function probeOneKey(base, { key, instanceId, source: keySource, agent, profileKey, label }) {
   const [creditsRes, keyRes] = await Promise.all([
     fetchJson(`${base}/credits`, key),
     fetchJson(`${base}/key`, key),
