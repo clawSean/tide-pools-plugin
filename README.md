@@ -108,10 +108,13 @@ root. Discovery and API probes are read-only; Claude setup-token probes consume 
 small inference request described above. No dependency installation is performed
 by Tide Pools.
 
-The command entry launches `cli.mjs` on each invocation. Updating its imported
-`.mjs` files in a directly loaded checkout therefore changes the next report
-without reloading the command registration. A CLI/handler test is not proof of
-Telegram client rendering; verify that separately when required.
+The command entry launches `cli.mjs` relative to its loaded entry. OpenClaw can
+capture the plugin source in an immutable runtime generation, so editing the
+configured checkout does not necessarily update the live command. After source
+changes, use an operator-authorized plugin-only reload and verify its receipt;
+rebuild compiled output first if the selected entry uses it. A local CLI/handler
+test is not proof of the loaded command or Telegram client rendering. Verify the
+actual slash-command response separately.
 
 ## Architecture
 
