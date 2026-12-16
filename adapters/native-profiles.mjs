@@ -1,28 +1,12 @@
 /** Current OpenClaw credential storage, through the public read-only SDK.
  * No SQLite queries, token refresh, login changes, or retired-agent scanning.
  */
-import { createRequire } from 'node:module';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { probeProfile } from './profile-usage.mjs';
-
-const exec = promisify(execFile);
-const require = createRequire(import.meta.url);
+import { loadSdk, configuredAgents } from './sdk.mjs';
 export const id = 'native-profiles';
 export const provider = '*';
-
-async function loadSdk() {
-  try { return await import('openclaw/plugin-sdk/provider-auth'); } catch (error) {
-    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
-  }
-  // Globally installed CLIs are not necessarily on Node's module search path.
-  const { stdout } = await exec('npm', ['root', '-g'], { timeout: 5000 });
-  const filename = require.resolve('openclaw/plugin-sdk/provider-auth', { paths: [stdout.trim()] });
-  return import(pathToFileURL(filename).href);
-}
 
 export function mergeStores(scopes) {
   const rows = new Map();
@@ -50,13 +34,8 @@ export function mergeStores(scopes) {
 }
 
 export async function discover({ sdk, agents } = {}) {
-  sdk ||= await loadSdk();
-  if (!agents) {
-    const { stdout } = await exec('openclaw', ['agents', 'list', '--json'], {
-      timeout: 15000, maxBuffer: 2 * 1024 * 1024,
-    });
-    agents = JSON.parse(stdout);
-  }
+  sdk ||= await loadSdk('provider-auth');
+  agents ||= await configuredAgents();
   if (!Array.isArray(agents) || !agents.length) throw new Error('No configured agents found');
   const scopes = [];
   const warnings = [];

@@ -1,9 +1,9 @@
 {
   "name": "@openclaw-ext/tide-pools",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
-  "description": "OpenClaw quota usage plugin and CLI with optional Venice augmentation",
+  "description": "Local service quota and credit inventory with account-scoped usage",
   "main": "index.ts",
   "bin": {
     "tide-pools": "cli.mjs",
@@ -14,26 +14,31 @@
     "cli.mjs",
     "usage-core.mjs",
     "enrichment.mjs",
-    "adapters/index.mjs",
-    "adapters/openclaw-status.mjs",
-    "adapters/openai-codex-oauth.mjs",
-    "adapters/anthropic-cli-usage.mjs",
-    "adapters/openrouter-api.mjs",
-    "adapters/venice-diem.mjs",
+    "adapters/",
+    "command.mjs",
     "index.ts",
+    "dist/",
+    "build.mjs",
     "openclaw.plugin.json",
     "README.md",
-    "adapters/native-profiles.mjs",
-    "adapters/profile-usage.mjs",
-    "adapters/claude-rate-limits.mjs"
+    "COVERAGE.md"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:cli": "node ./cli.mjs --format text --no-cache",
     "test:json": "node ./cli.mjs --format json --no-cache",
-    "pack:local": "npm pack"
+    "pack:local": "npm pack",
+    "build": "node build.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "runtimeExtensions": [
+      "./dist/index.js"
+    ]
   }
 }

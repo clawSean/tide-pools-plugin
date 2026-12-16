@@ -51,72 +51,23 @@ test("package.json: all listed files exist on disk", () => {
 
 // ─── Entry Point (index.ts) ─────────────────────────────────────────────────
 
-test("entry: index.ts exports a default register function", async () => {
-  // We can't import .ts directly, but we can verify the file exists and
-  // contains the expected export shape via static analysis.
-  const src = fs.readFileSync(path.join(ROOT, "index.ts"), "utf8");
-  assert.ok(src.includes("export default function register"), "must have default export register()");
-  assert.ok(src.includes("api.registerCommand"), "must register at least one command");
+test("entry: compiled runtime registers authenticated commands", async () => {
+  const {default:entry}=await import('../dist/index.js');
+  const commands=[]; entry.register({registerCommand:c=>commands.push(c)});
+  assert.deepEqual(commands.map(c=>c.name),['tidepools','quota_all']);
+  assert.ok(commands.every(c=>c.requireAuth&&typeof c.handler==='function'));
 });
 
-test("entry: registers both tidepools and quota_all commands", () => {
-  const src = fs.readFileSync(path.join(ROOT, "index.ts"), "utf8");
-  const commands = [...src.matchAll(/name:\s*"(\w+)"/g)].map((m) => m[1]);
-  assert.ok(commands.includes("tidepools"), "must register /tidepools");
-  assert.ok(commands.includes("quota_all"), "must register /quota_all");
-});
-
-// ─── parseQuotaArgs (extracted logic test) ───────────────────────────────────
-
-// We re-implement parseQuotaArgs here since index.ts can't be imported directly.
-// This validates the regex logic that the plugin uses.
-function parseQuotaArgs(raw) {
-  const args = String(raw || "").trim();
-  const has = (re) => re.test(args);
-  const matchCacheTtl = args.match(/--cache-ttl-ms\s+(\d+)/i);
-  const matchLookback = args.match(/--lookback-hours\s+(\d+)/i);
-  const matchAnthropicSource = args.match(/--anthropic-source\s+(auto|api|subscription)/i);
-  return {
-    format: has(/(?:^|\s)(--json|json)(?:\s|$)/i) ? "json" : "text",
-    noVenice: has(/(?:^|\s)--no-venice(?:\s|$)/i),
-    noEnrich: has(/(?:^|\s)--no-enrich(?:\s|$)/i),
-    noCache: has(/(?:^|\s)--no-cache(?:\s|$)/i),
-    cacheTtlMs: matchCacheTtl ? Number(matchCacheTtl[1]) : undefined,
-    lookbackHours: matchLookback ? Number(matchLookback[1]) : undefined,
-    anthropicSource: matchAnthropicSource ? String(matchAnthropicSource[1]).toLowerCase() : "api",
-  };
-}
-
-test("parseQuotaArgs: defaults with empty input", () => {
-  const r = parseQuotaArgs("");
-  assert.equal(r.format, "text");
-  assert.equal(r.noVenice, false);
-  assert.equal(r.noEnrich, false);
-  assert.equal(r.noCache, false);
-  assert.equal(r.cacheTtlMs, undefined);
-  assert.equal(r.lookbackHours, undefined);
-  assert.equal(r.anthropicSource, "api");
-});
-
-test("parseQuotaArgs: parses --json flag", () => {
-  assert.equal(parseQuotaArgs("--json").format, "json");
-  assert.equal(parseQuotaArgs("json").format, "json");
-  assert.equal(parseQuotaArgs("--no-cache --json").format, "json");
-});
-
-test("parseQuotaArgs: parses all flags together", () => {
-  const r = parseQuotaArgs("--no-venice --no-enrich --no-cache --cache-ttl-ms 5000 --lookback-hours 48 --anthropic-source subscription");
-  assert.equal(r.noVenice, true);
-  assert.equal(r.noEnrich, true);
-  assert.equal(r.noCache, true);
-  assert.equal(r.cacheTtlMs, 5000);
-  assert.equal(r.lookbackHours, 48);
-  assert.equal(r.anthropicSource, "subscription");
-});
-
-test("parseQuotaArgs: anthropic-source is case-insensitive", () => {
-  assert.equal(parseQuotaArgs("--anthropic-source API").anthropicSource, "api");
-  assert.equal(parseQuotaArgs("--anthropic-source Subscription").anthropicSource, "subscription");
+import {parseQuotaArgs} from '../command.mjs';
+test('actual command parser supports JSON, filters, cache and legacy source flags',()=>{
+  assert.equal(parseQuotaArgs('').json,false);
+  assert.equal(parseQuotaArgs('--json').json,true);
+  assert.equal(parseQuotaArgs('fal --no-cache').filter,'fal');
+  assert.equal(parseQuotaArgs('--cache-ttl-ms 5000 --anthropic-source Subscription').cacheTtlMs,5000);
+  assert.equal(parseQuotaArgs('--anthropic-source Subscription').anthropicSource,'subscription');
+  assert.equal(parseQuotaArgs('--no-venice').includeVenice,false);
+  assert.equal(parseQuotaArgs('--lookback-hours 48').filter,'');
+  assert.equal(parseQuotaArgs('all').full,true);
 });
 
 // ─── Usage Core: formatUsageReport ──────────────────────────────────────────

@@ -219,6 +219,16 @@ function parseKey(data) {
   };
 }
 
+export function keyBudget(key) {
+  if (!key || key.limit == null || key.limit < 0) return null;
+  const periodUsed = { daily: key.usageDaily, weekly: key.usageWeekly, monthly: key.usageMonthly }[key.limitReset];
+  const used = key.limitRemaining != null ? Math.max(0, key.limit - key.limitRemaining)
+    : key.limitReset ? periodUsed : key.usage;
+  if (used == null) return null;
+  const remaining = key.limitRemaining ?? Math.max(0, key.limit - used);
+  return { used, remaining, limit: key.limit, leftPercent: key.limit > 0 ? Math.max(0, Math.min(100, Math.round(remaining / key.limit * 100))) : 0, resetPolicy: key.limitReset || null };
+}
+
 function buildWindows(credits, key) {
   const windows = [];
 
@@ -235,20 +245,8 @@ function buildWindows(credits, key) {
     });
   }
 
-  if (key && key.limit != null && key.usage != null && key.limit > 0) {
-    const usedPercent = Math.max(0, Math.min(100, Math.round((key.usage / key.limit) * 100)));
-    windows.push({
-      label: "key-limit",
-      used: key.usage,
-      limit: key.limit,
-      remaining:
-        key.limitRemaining != null ? key.limitRemaining : Math.max(0, key.limit - key.usage),
-      usedPercent,
-      leftPercent: Math.max(0, 100 - usedPercent),
-      resetAt: null,
-      resetPolicy: key.limitReset || null,
-    });
-  }
+  const budget = keyBudget(key);
+  if (budget) windows.push({label:'key-limit',...budget,usedPercent:100-budget.leftPercent,resetAt:null});
 
   return windows;
 }

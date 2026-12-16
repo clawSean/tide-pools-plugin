@@ -70,7 +70,7 @@ export async function probeProfile(profile, { fetchFn = fetch, openaiProbe = pro
   }
   const token = c.type === 'oauth' ? c.access : c.type === 'api_key' ? c.key : c.token;
   const supported = c.type === 'oauth' && ['openai', 'xai', 'anthropic'].includes(provider)
-    || c.type === 'api_key' && provider === 'openrouter';
+    || c.type === 'api_key' && ['openrouter','venice'].includes(provider);
   if (!supported) return { ...row, summary: 'No account-scoped quota probe for this provider/auth type' };
   if (typeof token !== 'string' || !token.trim()) return { ...row, error: 'Credential unavailable (secret reference or missing value)' };
   try {
@@ -85,6 +85,15 @@ export async function probeProfile(profile, { fetchFn = fetch, openaiProbe = pro
         key: token, instanceId: row.instanceId, source: 'profile', profileKey: profile.profileId,
       });
       if (!result.provider) throw new Error('Provider usage request failed');
+    } else if (provider === 'venice') {
+      const data = await getJson('https://api.venice.ai/api/v1/api_keys/rate_limits', token, {}, fetchFn);
+      const balances = data.data?.balances;
+      const billing = [];
+      for (const unit of ['USD','DIEM','BUNDLED_CREDITS']) {
+        const amount = number(balances?.[unit]);
+        if (amount != null) billing.push({ type: 'balance', amount, unit });
+      }
+      result = { billing, error: billing.length ? null : 'Balance response contained no balances' };
     } else if (provider === 'xai') {
       result = parseGrok(await getJson('https://cli-chat-proxy.grok.com/v1/billing?format=credits', token, {
         'x-grok-client-mode': 'cli', 'x-grok-client-version': '1.0.13',

@@ -1,8 +1,8 @@
 {
   "id": "tide-pools",
   "name": "Tide Pools",
-  "version": "2.1.0",
-  "description": "Account-aware /tidepools and /quota_all provider quota reports, including native Claude rate-limit probes.",
+  "version": "2.2.0",
+  "description": "Account-aware model quotas and local metered-service balances, billing-access gaps, and service drill-downs.",
   "activation": {
     "onStartup": true
   },

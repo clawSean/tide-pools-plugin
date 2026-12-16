@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { keyBudget } from "./adapters/openrouter-api.mjs";
 import { resolveAll } from "./adapters/index.mjs";
 
 const DEFAULT_CACHE_TTL_MS = 45_000;
@@ -21,7 +22,7 @@ function resolveCachePath(customPath) {
   if (customPath) return customPath;
   if (process.env.TIDE_POOL_CACHE_PATH) return process.env.TIDE_POOL_CACHE_PATH;
   if (process.env.LOBSTER_USAGE_CACHE_PATH) return process.env.LOBSTER_USAGE_CACHE_PATH;
-  return path.join(os.tmpdir(), "openclaw-tide-pools-cache.json");
+  return path.join(process.env.OPENCLAW_STATE_DIR || path.join(os.homedir(), ".openclaw"), "cache", "tide-pools-usage.json");
 }
 
 function readCache(cachePath, ttlMs, cacheKey = null) {
@@ -134,7 +135,7 @@ export async function collectUsageSnapshot(opts = {}) {
     : DEFAULT_CACHE_TTL_MS;
   const cachePath = resolveCachePath(opts.cachePath);
   const bypassCache = opts.bypassCache === true;
-  const cacheKey = { version: 3, stateDir: process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || os.homedir(), includeVenice, includeEnrichment, anthropicSource, lookbackHours: opts.enrichmentLookbackHours || 24 };
+  const cacheKey = { version: 4, stateDir: process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || os.homedir(), includeVenice, includeEnrichment, anthropicSource, lookbackHours: opts.enrichmentLookbackHours || 24 };
 
   // Check cache
   if (!bypassCache) {
@@ -157,7 +158,7 @@ export async function collectUsageSnapshot(opts = {}) {
 
   const snapshot = {
     generatedAt: new Date().toISOString(),
-    version: "2.1.0",
+    version: "2.2.0",
     providers: resolved.providers,
     adapterResults: resolved.adapterResults,
     enrichment,
@@ -227,7 +228,20 @@ function formatAnthropicLine(p, sourceTag) {
   return `${head}\n  └─ 💳 **Extra usage**: ${extraParts.join(" · ")}`;
 }
 
+function formatServiceLine(p) {
+  const label = p.label && p.label !== p.displayName ? ` (${p.label})` : '';
+  const name = `${p.displayName}${label}`.replace(/[\[\]*_`]/g, '');
+  const link = p.dashboard ? ` · [dashboard](${p.dashboard})` : '';
+  if (p.status !== 'measured') return `• **${name}**: ${p.error || p.summary || 'Usage unavailable'}${link}`;
+  const values = (p.billing || []).map(b => b.type === 'balance'
+    ? `${Number(b.amount).toLocaleString()} ${b.unit} ${b.label || 'balance'}`
+    : `${Number(b.used).toLocaleString()} / ${Number(b.limit).toLocaleString()} ${b.unit} used`);
+  if(p.resetAt) values.push(`reset ${countdown(p.resetAt)}`);
+  return `• **${name}**: ${values.join(' · ')}${p.summary ? ` · ${p.summary}` : ''}`;
+}
+
 function formatProviderLine(p) {
+  if (p.serviceScoped) return formatServiceLine(p);
   const name = p.displayName || p.provider || "Unknown provider";
   const plan = p.plan ? ` [${p.plan}]` : "";
   const sourceTag = p.source ? ` — via ${formatSourceName(p.source)}` : "";
@@ -333,13 +347,8 @@ function formatOpenRouterLine(p, sourceTag) {
   }
 
   if (key) {
-    if (key.limit != null && key.usage != null && key.limit > 0) {
-      const usedPercent = Math.max(0, Math.min(100, Math.round((key.usage / key.limit) * 100)));
-      const leftPercent = Math.max(0, 100 - usedPercent);
-      chunks.push(
-        `key limit: $${Number(key.usage).toFixed(2)} / $${Number(key.limit).toFixed(2)} (${leftPercent}% left)`
-      );
-    }
+    const budget = keyBudget(key);
+    if (budget) chunks.push(`key ${budget.resetPolicy || 'lifetime'} limit: $${budget.used.toFixed(2)} / $${budget.limit.toFixed(2)} (${budget.leftPercent}% left)`);
 
     if (key.usageMonthly != null) chunks.push(`month: $${Number(key.usageMonthly).toFixed(2)}`);
     if (key.usageWeekly != null) chunks.push(`week: $${Number(key.usageWeekly).toFixed(2)}`);
@@ -376,7 +385,7 @@ function formatSourceName(source) {
  */
 export async function formatUsageReport(snapshot, opts = {}) {
   const theme = opts.theme || "plain";
-  const heading = theme === "plain" ? "📊 **Provider Quota Board**" : "🌊 **Tide Pools**";
+  const heading = theme === "plain" ? "📊 **Provider Quota Board**" : "🌊 **Tide Pools 2.2**";
   const includeEnrichment = opts.includeEnrichment !== false;
 
   const lines = [heading, "", "🛰️ **Providers**"];
@@ -389,7 +398,25 @@ export async function formatUsageReport(snapshot, opts = {}) {
   if (!providers.length) {
     lines.push("• **No provider usage data found** (credentials/scope may be missing)");
   } else {
-    for (const p of providers) lines.push(formatProviderLine(p));
+    const local = providers.filter(p => /^(local-|mlx|ollama|nadirclaw)/.test(p.provider));
+    const models = providers.filter(p => !p.serviceScoped && !local.includes(p));
+    const services = providers.filter(p => p.serviceScoped);
+    for (const p of models) lines.push(formatProviderLine(p));
+    if (local.length) lines.push(`• Local runtimes: ${local.length} profiles — no hosted credit meter`);
+    if (services.length) {
+      const measured = services.filter(p => p.status === 'measured');
+      lines.push('', `🧾 **Services — ${measured.length}/${services.length} measured**`);
+      for (const p of measured) lines.push(formatServiceLine(p));
+      lines.push('', '⚠️ **Needs attention / dashboard checks**');
+      const gaps = services.filter(p => p.status !== 'measured');
+      if (opts.compact) {
+        for (const p of gaps.filter(p => p.status !== 'dashboard')) lines.push(formatServiceLine(p));
+        const dashboards = [...new Set(gaps.filter(p => p.status === 'dashboard').map(p => p.displayName))];
+        if(dashboards.length) lines.push(`• Dashboard / adapter needed: ${dashboards.join(', ')}`);
+        lines.push('Details: /tidepools <service> · Full inventory: /tidepools all');
+      } else for (const p of gaps) lines.push(formatServiceLine(p));
+    }
+    lines.push('', `Checked ${snapshot.generatedAt || 'time unavailable'} · ${providers.length} entries`);
   }
 
   // Enrichment section (fault-isolated)
