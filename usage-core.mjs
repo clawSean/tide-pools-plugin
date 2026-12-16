@@ -9,6 +9,7 @@
  */
 
 import fs from "node:fs";
+import { formatDashboard } from "./dashboard.mjs";
 import os from "node:os";
 import path from "node:path";
 import { keyBudget } from "./adapters/openrouter-api.mjs";
@@ -384,8 +385,9 @@ function formatSourceName(source) {
  * @param {boolean} opts.includeEnrichment
  */
 export async function formatUsageReport(snapshot, opts = {}) {
+  if (opts.compact) return formatDashboard(snapshot, opts);
   const theme = opts.theme || "plain";
-  const heading = theme === "plain" ? "📊 **Provider Quota Board**" : "🌊 **Tide Pools 2.2**";
+  const heading = theme === "plain" ? "📊 **Provider Quota Board**" : "🌊 **Tide Pools 2.3**";
   const includeEnrichment = opts.includeEnrichment !== false;
 
   const lines = [heading, "", "🛰️ **Providers**"];
@@ -409,12 +411,7 @@ export async function formatUsageReport(snapshot, opts = {}) {
       for (const p of measured) lines.push(formatServiceLine(p));
       lines.push('', '⚠️ **Needs attention / dashboard checks**');
       const gaps = services.filter(p => p.status !== 'measured');
-      if (opts.compact) {
-        for (const p of gaps.filter(p => p.status !== 'dashboard')) lines.push(formatServiceLine(p));
-        const dashboards = [...new Set(gaps.filter(p => p.status === 'dashboard').map(p => p.displayName))];
-        if(dashboards.length) lines.push(`• Dashboard / adapter needed: ${dashboards.join(', ')}`);
-        lines.push('Details: /tidepools <service> · Full inventory: /tidepools all');
-      } else for (const p of gaps) lines.push(formatServiceLine(p));
+      for (const p of gaps) lines.push(formatServiceLine(p));
     }
     lines.push('', `Checked ${snapshot.generatedAt || 'time unavailable'} · ${providers.length} entries`);
   }

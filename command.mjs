@@ -18,7 +18,7 @@ export function createHandler({collect=collectUsageSnapshot,format=formatUsageRe
       const snapshot=await collect(opts);
       const selected=opts.filter?{...snapshot,providers:snapshot.providers.filter(p=>[p.provider,p.displayName,p.label,p.profileId].join(' ').toLowerCase().includes(opts.filter))}:snapshot;
       if(opts.filter&&!selected.providers.length) return {text:'No matching service or profile in the discovered inventory. Use /tidepools all.'};
-      return {text:opts.json?JSON.stringify(selected,null,2):await format(selected,{theme,includeEnrichment:false,compact:!opts.full&&!opts.filter})};
+      return {text:opts.json?JSON.stringify(selected,null,2):await format(selected,{theme,includeEnrichment:false,compact:!opts.full&&!opts.filter,rich:theme !== 'plain' && ctx?.channel === 'telegram' && (ctx?.config?.channels?.telegram?.accounts?.[ctx.accountId]?.richMessages ?? ctx?.config?.channels?.telegram?.richMessages) === true})};
     } catch {return {text:'🌊 Tide Pools: discovery failed. No healthy/quota claim can be made; check the service inventory and SDK availability.'};}
   };
 }
@@ -28,5 +28,5 @@ export default function register(api) {
     nativeProgressMessages:{default:'Checking the pools… 🌊'},acceptsArgs:true,requireAuth:true,
     handler:createHandler({theme}),
   });
-  api.logger?.info?.('[tide-pools] v2.2.0 — direct async collector, metered service inventory');
+  api.logger?.info?.('[tide-pools] v2.3.0 — direct async collector, metered service inventory');
 }

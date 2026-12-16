@@ -142,3 +142,15 @@ replace account-scoped discovery or enable chat transcript mining.
 - `adapters/service-{catalog,inventory,usage}.mjs`: service metadata and meters.
 - `usage-core.mjs`: cache and report formatting; timestamps and explicit gaps.
 - `test/`: offline fixtures and real handler/entry tests; no duplicated parser.
+
+### Compact dashboard (2.3)
+
+`/tidepools` shows measured coverage, attention counts and four closed disclosure
+sections on rich-enabled Telegram accounts: Needs attention, Model quotas,
+Service balances, and Not metered. Unsupported meters are not presented as
+service failures. Low quota windows (10% remaining or less) and discovery
+warnings stay visible above the disclosures. Balances are never summed across
+accounts. Short labels are presentation-only; filters still accept full profile
+IDs. `/tidepools all`, service/profile filters and JSON retain full details.
+Other channels and rich-disabled Telegram get readable expanded text, without
+HTML disclosure tags. `/quota_all` also uses the plain-text presentation.
