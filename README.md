@@ -154,3 +154,10 @@ accounts. Short labels are presentation-only; filters still accept full profile
 IDs. `/tidepools all`, service/profile filters and JSON retain full details.
 Other channels and rich-disabled Telegram get readable expanded text, without
 HTML disclosure tags. `/quota_all` also uses the plain-text presentation.
+
+### Model-first dashboard (2.4)
+`/tidepools` shows hosted model profiles grouped by provider, including failed
+checks. Buttons switch to Services, Attention and Unmetered, or refresh readings
+in place. Service views paginate. Text alternatives: `/tidepools models`,
+`/tidepools services`, `/tidepools attention`, `/tidepools unmetered`.
+Local profiles appear in Unmetered; unknown is never reported as zero.

@@ -1,3 +1,4 @@
+import {renderView, interactiveHandler, views} from './navigation.mjs';
 import { collectUsageSnapshot, formatUsageReport } from './usage-core.mjs';
 export function parseQuotaArgs(raw) {
   const args=String(raw||'');
@@ -16,6 +17,10 @@ export function createHandler({collect=collectUsageSnapshot,format=formatUsageRe
     try {
       const opts=parseQuotaArgs(ctx?.args);
       const snapshot=await collect(opts);
+      if(theme!=='plain'&&!opts.full&&(!opts.filter||views.includes(opts.filter))){
+        const result=renderView(snapshot,opts.filter||'models');
+        return {text:result.text,...(ctx?.channel==='telegram'?{channelData:{telegram:{buttons:result.buttons}}}:{})};
+      }
       const selected=opts.filter?{...snapshot,providers:snapshot.providers.filter(p=>[p.provider,p.displayName,p.label,p.profileId].join(' ').toLowerCase().includes(opts.filter))}:snapshot;
       if(opts.filter&&!selected.providers.length) return {text:'No matching service or profile in the discovered inventory. Use /tidepools all.'};
       return {text:opts.json?JSON.stringify(selected,null,2):await format(selected,{theme,includeEnrichment:false,compact:!opts.full&&!opts.filter,rich:theme !== 'plain' && ctx?.channel === 'telegram' && (ctx?.config?.channels?.telegram?.accounts?.[ctx.accountId]?.richMessages ?? ctx?.config?.channels?.telegram?.richMessages) === true})};
@@ -28,5 +33,6 @@ export default function register(api) {
     nativeProgressMessages:{default:'Checking the pools… 🌊'},acceptsArgs:true,requireAuth:true,
     handler:createHandler({theme}),
   });
-  api.logger?.info?.('[tide-pools] v2.3.0 — direct async collector, metered service inventory');
+  api.registerInteractiveHandler?.({channel:'telegram',namespace:'tidepools',handler:interactiveHandler()});
+  api.logger?.info?.('[tide-pools] v2.4.0 — direct async collector, metered service inventory');
 }
