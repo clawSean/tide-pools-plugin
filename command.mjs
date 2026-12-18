@@ -34,5 +34,5 @@ export default function register(api) {
     handler:createHandler({theme}),
   });
   api.registerInteractiveHandler?.({channel:'telegram',namespace:'tidepools',handler:interactiveHandler()});
-  api.logger?.info?.('[tide-pools] v2.4.1 — direct async collector, metered service inventory');
+  api.logger?.info?.('[tide-pools] v2.4.2 — direct async collector, metered service inventory');
 }

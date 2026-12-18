@@ -161,3 +161,8 @@ checks. Buttons switch to Services, Attention and Unmetered, or refresh readings
 in place. Service views paginate. Text alternatives: `/tidepools models`,
 `/tidepools services`, `/tidepools attention`, `/tidepools unmetered`.
 Local profiles appear in Unmetered; unknown is never reported as zero.
+
+Model overview semantics: OpenRouter shows purchased credit in dollars; key
+spending limits remain in detailed output. Grok shows subscription quota bars
+when reported by its subscription endpoint, otherwise “Subscription · usage
+not reported.” A zero prepaid balance is not an exhausted subscription.

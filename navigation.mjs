@@ -10,6 +10,13 @@ export function meter(value){
 }
 function metric(p,compact=false){
  if(p.error)return compact?(/expir|reauth|login/i.test(p.error)?'⚪ Login needed':'⚪ Check failed'):`⚪ ${safe(p.error)}`;
+ // Purchased credit is money, not a renewable subscription quota.
+ if(compact&&p.provider==='openrouter'){
+  const balance=p.openrouter?.credits?.balance;
+  return balance!=null&&Number.isFinite(Number(balance))?`$${Number(balance).toFixed(2)} balance`:'⚪ Balance unavailable';
+ }
+ if(compact&&['xai','x-ai'].includes(p.provider)&&!p.windows?.length)
+  return 'Subscription · usage not reported';
  const windows=(p.windows||[]).map(w=>`${safe(w.label==='week'?'wk':w.label)} ${meter(w.leftPercent)}${w.leftPercent!=null&&w.leftPercent<=10?' ⚠️':''}`);
  // Main view prioritizes limits, not opaque subscription credit counters.
  if(compact&&windows.length)return windows.join(' · ');
@@ -25,7 +32,7 @@ export function renderView(snapshot,view='models',page=0){
  // Models stay complete by default; service inventory is paginated.
  const size=view==='models'?30:6, pages=Math.max(1,Math.ceil(rows.length/size));
  page=Math.min(Math.max(0,page),pages-1);
- const lines=[`🌊 Tide Pools 2.4.1 · ${view[0].toUpperCase()+view.slice(1)}`,`${rows.length} ${view==='models'?'profiles':'entries'} · bars = remaining${pages>1?` · page ${page+1}/${pages}`:''}`];
+ const lines=[`🌊 Tide Pools 2.4.2 · ${view[0].toUpperCase()+view.slice(1)}`,`${rows.length} ${view==='models'?'profiles':'entries'} · bars = remaining${pages>1?` · page ${page+1}/${pages}`:''}`];
  let previous;
  for(const p of rows.slice(page*size,(page+1)*size)){
  if(p.provider!==previous){lines.push(`\n**${safe(String(p.displayName||p.provider).replace(/\s+\[.*$/,''))}**`);previous=p.provider;}
