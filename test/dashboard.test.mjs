@@ -35,7 +35,7 @@ test('untrusted names/errors cannot terminate disclosure blocks or insert links'
 test('command selects rich only for opted-in Telegram account; full and JSON unchanged',async()=>{
  const handler=createHandler({collect:async()=>snapshot});
  const ctx={channel:'telegram',accountId:'main',config:{channels:{telegram:{richMessages:true}}}};
- assert.match((await handler(ctx)).text,/Tide Pools 2.4 · Models/);
+ assert.match((await handler(ctx)).text,/Tide Pools 2.4.1 · Models/);
  assert.ok((await handler(ctx)).channelData.telegram.buttons.length);
  assert.ok(!(await handler({...ctx,channel:'discord'})).text.includes('<details>'));
  assert.ok(!(await handler({...ctx,config:{channels:{telegram:{richMessages:true,accounts:{main:{richMessages:false}}}}}})).text.includes('<details>'));

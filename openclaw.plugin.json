@@ -1,7 +1,7 @@
 {
   "id": "tide-pools",
   "name": "Tide Pools",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Account-aware model quotas and local metered-service balances, billing-access gaps, and service drill-downs.",
   "activation": {
     "onStartup": true
