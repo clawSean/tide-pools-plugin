@@ -1,6 +1,7 @@
 import {collectUsageSnapshot} from './usage-core.mjs';
 import {VERSION} from './version.mjs';
 import {subscriptionOf, grokSummary, grokFacts, usd, shortDate} from './presentation.mjs';
+import {providerRank, profileComparator} from './adapters/selection.mjs';
 
 // Callback edits are sent as plain Telegram text (no parse mode): never emit markdown.
 const safe=x=>String(x??'').replace(/[<>*_`\[\]\r\n]/g,' ').replace(/\s+/g,' ').trim();
@@ -9,7 +10,7 @@ const finite=x=>x!=null&&x!==''&&Number.isFinite(Number(x));
 const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
 const local=p=>/^(local-|mlx|ollama|nadirclaw)/.test(String(p.provider||''));
 export const views=['models','services','attention','unmetered'];
-const titles={models:'Models',services:'Services',attention:'Needs fixing',unmetered:'Unmetered'};
+const titles={models:'Models',services:'Services',attention:'Needs attention',unmetered:'Unmetered'};
 const PAGE_LINES={models:60,services:20,attention:20,unmetered:20};
 
 export function bar(value){
@@ -45,11 +46,18 @@ function titleOf(p){
  return t[0].toUpperCase()+t.slice(1);
 }
 const rowName=p=>safe(p.profileId?.replace(/^[^:]+:/,'')||p.label||p.instanceId||p.service||p.provider);
-function groupsOf(rows){
+const byTitle=(a,b)=>a.title.localeCompare(b.title,'en',{sensitivity:'base'});
+// Model providers follow the selected agent's primary, then fallbacks, then
+// alphabetic; profiles follow explicit/auth order (see adapters/selection.mjs).
+// Services and other inventories stay alphabetic.
+function groupsOf(rows,ctx={}){
  const map=new Map();
- for(const p of rows){const k=keyOf(p);const g=map.get(k)||{key:k,title:titleOf(p),rows:[]};g.rows.push(p);map.set(k,g);}
- for(const g of map.values())g.rows.sort((a,b)=>rowName(a).localeCompare(rowName(b)));
- return [...map.values()].sort((a,b)=>a.title.localeCompare(b.title,'en',{sensitivity:'base'}));
+ for(const p of rows){const k=keyOf(p);const g=map.get(k)||{key:k,title:titleOf(p),provider:p.provider,rows:[]};g.rows.push(p);map.set(k,g);}
+ const groups=[...map.values()];
+ if(!ctx.ordered){for(const g of groups)g.rows.sort((a,b)=>rowName(a).localeCompare(rowName(b)));return groups.sort(byTitle);}
+ const rank=providerRank(ctx.selection,ctx.agent),cmp=profileComparator(ctx.selection,ctx.agent,rowName);
+ for(const g of groups)g.rows.sort(cmp);
+ return groups.sort((a,b)=>rank(a.provider)-rank(b.provider)||byTitle(a,b));
 }
 
 // --- row text
@@ -113,10 +121,17 @@ function counts(all){
  for(const p of all)c[classify(p)]=(c[classify(p)]||0)+1;
  return c;
 }
-function tabs(all,view){
+function tabs(all,view,button){
  const c=counts(all),tab=(v,label)=>button(`${v===view?'• ':''}${label}`,v);
  return [[tab('models','🤖 Models'),tab('services',`🧰 Services (${c.services})`)],
-  [tab('attention',`⚠️ Fix (${c.attention})`),tab('unmetered',`⚪ Unmetered (${c.unmetered})`)]];
+  [tab('attention',`⚠️ Attention (${c.attention})`),tab('unmetered',`⚪ Unmetered (${c.unmetered})`)]];
+}
+// Callback edits carry no agent: a non-default selected agent rides along as ~<index>.
+function agentContext(snapshot,agent){
+ const sel=snapshot?.selection,ids=sel?.agentIds||[];
+ const id=ids.includes(agent)?agent:sel?.defaultAgent||null,index=ids.indexOf(id);
+ const suffix=id&&id!==sel?.defaultAgent&&index>=0&&index<100?`~${index}`:'';
+ return {selection:sel,agent:id,button:(text,payload)=>button(text,`${payload}${suffix}`)};
 }
 function paginate(groups,budget){
  const pages=[[]];let used=0;
@@ -133,20 +148,22 @@ function bodyLines(groups){
  return out;
 }
 
-export function renderView(snapshot,view='models',page=0){
+export function renderView(snapshot,view='models',page=0,{menu=null,agent=null}={}){
  if(!views.includes(view))view='models';
+ const ctx=agentContext(snapshot,agent),btn=ctx.button;
  const all=snapshot?.providers||[];
  let rows=all.filter(p=>inView(p,view));
  // Models stays complete; profiles without any meter collapse to one closing line.
  const meterless=view==='models'?rows.filter(p=>!p.error&&!hasMeter(p)):[];
  rows=rows.filter(p=>!meterless.includes(p));
- const groups=groupsOf(rows).map(g=>({...g,lines:groupLines(g,view)}));
+ const groups=groupsOf(rows,{...ctx,ordered:view==='models'}).map(g=>({...g,lines:groupLines(g,view)}));
  const pages=paginate(groups,PAGE_LINES[view]);
  page=Math.min(Math.max(0,Number(page)||0),pages.length-1);
  const shown=pages[page],body=bodyLines(shown);
- if(meterless.length)body.push('',`⚪ No meter: ${[...new Set(meterless.map(titleOf))].sort((a,b)=>a.localeCompare(b,'en',{sensitivity:'base'})).join(', ')}`);
+ if(meterless.length)body.push('',`⚪ No meter: ${[...new Set(groupsOf(meterless,{...ctx,ordered:true}).map(g=>g.title))].join(', ')}`);
  const total=view==='unmetered'?all.filter(p=>inView(p,view)).length:rows.length+meterless.length;
- const what={models:`${total} profile${total===1?'':'s'}`,services:`${total} measured`,attention:`${total} need fixing (login, key or billing access)`,unmetered:`${total} without a usable meter (not errors)`}[view];
+ const attention=counts(all).attention;
+ const what={models:`${total} profile${total===1?'':'s'} · ⚠️ ${attention} need attention`,services:`${total} measured`,attention:`${total} need attention (login, key or billing access)`,unmetered:`${total} without a usable meter (not errors)`}[view];
  const legend=body.some(l=>/[▰▱]/.test(l))?' · bars = remaining':'';
  const lines=[`🌊 Tide Pools ${VERSION} · ${titles[view]}`,`${what}${legend}${pages.length>1?` · page ${page+1}/${pages.length}`:''}`];
  if(!all.length)lines.push('','No provider usage data found (credentials/scope may be missing).');
@@ -154,12 +171,29 @@ export function renderView(snapshot,view='models',page=0){
  else lines.push(...body);
  const warnings=(snapshot?.adapterResults||[]).flatMap(r=>r.warnings||[]);
  if(warnings.length)lines.push('',`⚠️ Partial discovery: ${clip(warnings.map(safe).join('; '),300)}`);
- lines.push('',`Checked ${timeText(snapshot?.generatedAt)} · tap 🔎 for details · /tidepools all`);
- const drill=shown.slice(0,9).map(g=>button(`🔎 ${clip(g.title,16)}`,`d:${g.key}:${view}:${page}`));
+ const pager=pages.length>1?[[...(page>0?[btn('◀ Back',`${view}:${page-1}`)]:[]),...(page+1<pages.length?[btn('Next ▶',`${view}:${page+1}`)]:[])]]:[];
  const buttons=[];
+ if(view==='models'){
+  lines.push('',`Checked ${timeText(snapshot?.generatedAt)} · /tidepools all`);
+  if(menu==='details'){
+   // Provider picker: every model provider (including no-meter ones) in display order.
+   const picks=groupsOf(all.filter(p=>inView(p,'models')),{...ctx,ordered:true}).slice(0,24).map(g=>btn(clip(g.title,18),`d:${g.key}:models:${page}`));
+   for(let i=0;i<picks.length;i+=3)buttons.push(picks.slice(i,i+3));
+   buttons.push([btn('◀ Back',`models:${page}`)]);
+  } else if(menu==='more'){
+   const c=counts(all);
+   buttons.push([btn(`🧰 Services (${c.services})`,'services')],[btn(`⚠️ Needs attention (${c.attention})`,'attention')],
+    [btn(`⚪ Unmetered (${c.unmetered})`,'unmetered')],[btn('◀ Back',`models:${page}`)]);
+  } else {
+   buttons.push(...pager,[btn('🔎 Details',`models:${page}:details`),btn('☰ More',`models:${page}:more`),btn('🔄 Refresh',`refresh-models:${page}`)]);
+  }
+  return {text:lines.join('\n'),buttons};
+ }
+ lines.push('',`Checked ${timeText(snapshot?.generatedAt)} · tap 🔎 for details · /tidepools all`);
+ const drill=shown.slice(0,9).map(g=>btn(`🔎 ${clip(g.title,16)}`,`d:${g.key}:${view}:${page}`));
  for(let i=0;i<drill.length;i+=3)buttons.push(drill.slice(i,i+3));
- if(pages.length>1)buttons.push([...(page>0?[button('◀ Back',`${view}:${page-1}`)]:[]),...(page+1<pages.length?[button('Next ▶',`${view}:${page+1}`)]:[])]);
- const nav=tabs(all,view);nav[1].push(button('🔄 Refresh',`refresh-${view}:${page}`));
+ buttons.push(...pager);
+ const nav=tabs(all,view,btn);nav[1].push(btn('🔄 Refresh',`refresh-${view}:${page}`));
  buttons.push(...nav);
  return {text:lines.join('\n'),buttons};
 }
@@ -194,35 +228,38 @@ function detailLines(p){
  const url=dashboardUrl(p);if(url)out.push(`Dashboard: ${url}`);
  return out;
 }
-export function renderDetail(snapshot,key,back='models',page=0){
- const all=snapshot?.providers||[];
- const rows=all.filter(p=>keyOf(p)===key).sort((a,b)=>rowName(a).localeCompare(rowName(b)));
+export function renderDetail(snapshot,key,back='models',page=0,{agent=null}={}){
+ const all=snapshot?.providers||[],ctx=agentContext(snapshot,agent),btn=ctx.button;
+ const rows=all.filter(p=>keyOf(p)===key);
+ const modelRows=rows.length&&rows.every(p=>!p.serviceScoped&&!local(p));
+ rows.sort(modelRows?profileComparator(ctx.selection,ctx.agent,rowName):(a,b)=>rowName(a).localeCompare(rowName(b)));
  const lines=[`🌊 Tide Pools ${VERSION} · ${rows.length?titleOf(rows[0]):safe(key)}`,`${rows.length} entr${rows.length===1?'y':'ies'}`];
  if(!rows.length)lines.push('','No entries for this service in the latest check.');
  for(const p of rows)lines.push('',`▸ ${rowName(p)}`,...detailLines(p));
  lines.push('',`Checked ${timeText(snapshot?.generatedAt)}`);
  let text=lines.join('\n');
  if(text.length>3500)text=`${text.slice(0,3400)}\n…\nMore: /tidepools ${key}`;
- return {text,buttons:[[button('◀ Back',`${back}:${page}`),button('🔄 Refresh',`refresh-d:${key}:${back}:${page}`)]]};
+ return {text,buttons:[[btn('◀ Back',`${back}:${page}`),btn('🔄 Refresh',`refresh-d:${key}:${back}:${page}`)]]};
 }
 
 const V='(models|services|attention|unmetered)';
-const CALLBACK=new RegExp(`^(refresh-)?(?:${V}(?::(\\d{1,3}))?|d:([a-z0-9-]{1,24}):${V}:(\\d{1,3}))$`);
+const CALLBACK=new RegExp(`^(refresh-)?(?:${V}(?::(\\d{1,3}))?(?::(details|more))?|d:([a-z0-9-]{1,24}):${V}:(\\d{1,3}))(?:~(\\d{1,2}))?$`);
 const notModified=e=>/message is not modified|MESSAGE_NOT_MODIFIED/i.test(String(e?.description||e?.message||e));
 export function interactiveHandler(collect=collectUsageSnapshot){return async ctx=>{
  if(!ctx.auth?.isAuthorizedSender)return {handled:true};
  const payload=ctx.callback?.payload||'',m=CALLBACK.exec(payload);
  if(!m)return {handled:true};
- const [,refresh,view,page,key,back,backPage]=m;
+ const [,refresh,view,page,menu,key,back,backPage,agentIndex]=m;
  let result;
  try{
   const snapshot=await collect({bypassCache:!!refresh,includeEnrichment:false,includeVenice:true});
-  result=key?renderDetail(snapshot,key,back,Number(backPage)):renderView(snapshot,view,Number(page||0));
+  const agent=agentIndex!=null?snapshot?.selection?.agentIds?.[Number(agentIndex)]??null:null;
+  result=key?renderDetail(snapshot,key,back,Number(backPage),{agent}):renderView(snapshot,view,Number(page||0),{menu:view==='models'?menu||null:null,agent});
  }catch{
   const current=view||back;
   result={text:'🌊 Tide Pools could not refresh. Tap Retry, or run /tidepools.',
    buttons:[[button('🔄 Retry',payload.startsWith('refresh-')?payload:`refresh-${payload}`)],
-    views.map(v=>button(`${v===current?'• ':''}${titles[v]}`,v))]};
+    views.map(v=>button(`${v===current?'• ':''}${titles[v]}`,`${v}${agentIndex!=null?`~${agentIndex}`:''}`))]};
  }
  // Re-tapping the visible view with cached data yields identical content; Telegram
  // rejects that edit, and it must not replace a good dashboard with an error.

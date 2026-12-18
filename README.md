@@ -178,3 +178,15 @@ Models stays complete; meterless profiles collapse into one “No meter” line.
 quota/prepaid facts, dashboard link) with Back to the same view and page.
 Refresh keeps the current page; re-tapping an unchanged view is not an error.
 Version is single-sourced in `version.mjs`.
+
+### Models keyboard and ordering (2.5.1)
+The Models view keeps every profile and meter; its keyboard is exactly
+🔎 Details · ☰ More · 🔄 Refresh, and the attention count stays in the header.
+Details opens a provider picker (then a per-provider detail with Back); More
+offers Services, Needs attention, Unmetered and Back. Providers follow the
+selected agent's configured primary model, then its fallbacks, then
+alphabetical order. Profiles follow the agent's stored auth order, then
+`auth.order`, then lastGood (only when no explicit order exists), then name
+and stable ID. Aliases (`openai-codex`, `x-ai`, `claude`, model alias names) are
+normalized. Only non-secret selection metadata is kept; no usage telemetry or
+"current" labels. Missing metadata falls back to alphabetical order.

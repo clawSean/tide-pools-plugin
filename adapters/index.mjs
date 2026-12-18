@@ -77,6 +77,7 @@ export async function resolveAll(opts = {}) {
   // Do not fall back to obsolete credential files or hide SDK discovery failure.
   return {
     providers: [...native.providers, ...services.providers],
+    selection: native.selection || null,
     adapterResults: [
       { id: nativeProfiles.id, available: native.available, providerCount: native.providers.length,
         warnings: [...(native.warnings || []), ...(native.error ? [native.error] : []),

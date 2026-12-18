@@ -15,7 +15,11 @@ export async function loadRuntimeConfig() {
   const sdk = await loadSdk('runtime-config-snapshot');
   return sdk.captureRuntimeConfigAsyncReader()();
 }
-export async function configuredAgents() {
-  const [config, scope] = await Promise.all([loadRuntimeConfig(), loadSdk('agent-scope-runtime')]);
-  return scope.listAgentIds(config).map(id => ({ id, agentDir: scope.resolveAgentDir(config, id) }));
+export async function configuredAgents(config) {
+  const [cfg, scope] = await Promise.all([config || loadRuntimeConfig(), loadSdk('agent-scope-runtime')]);
+  return scope.listAgentIds(cfg).map(id => ({ id, agentDir: scope.resolveAgentDir(cfg, id) }));
+}
+export async function defaultAgentId(config) {
+  const scope = await loadSdk('agent-scope-runtime');
+  return scope.resolveDefaultAgentId(config);
 }

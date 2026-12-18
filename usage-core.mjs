@@ -138,7 +138,7 @@ export async function collectUsageSnapshot(opts = {}) {
     : DEFAULT_CACHE_TTL_MS;
   const cachePath = resolveCachePath(opts.cachePath);
   const bypassCache = opts.bypassCache === true;
-  const cacheKey = { version: 4, stateDir: process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || os.homedir(), includeVenice, includeEnrichment, anthropicSource, lookbackHours: opts.enrichmentLookbackHours || 24 };
+  const cacheKey = { version: 5, stateDir: process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || os.homedir(), includeVenice, includeEnrichment, anthropicSource, lookbackHours: opts.enrichmentLookbackHours || 24 };
 
   // Check cache
   if (!bypassCache) {
@@ -163,6 +163,7 @@ export async function collectUsageSnapshot(opts = {}) {
     generatedAt: new Date().toISOString(),
     version: "2.2.0",
     providers: resolved.providers,
+    selection: resolved.selection || null,
     adapterResults: resolved.adapterResults,
     enrichment,
   };

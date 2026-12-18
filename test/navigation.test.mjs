@@ -9,7 +9,7 @@ const tabRow=r=>r.buttons.find(row=>row.some(b=>b.callback_data==='tidepools:mod
 const all=r=>r.buttons.flat().map(b=>b.callback_data);
 const svc=(service,label,status='measured',extra={})=>({provider:service,service,displayName:service,label,serviceScoped:true,status,...extra});
 
-test('default includes all hosted model profiles and both limits, not services',()=>{const r=renderView(snapshot);assert.match(r.text,/0%/);assert.match(r.text,/80%/);assert.match(r.text,/Login needed/);assert.ok(!r.text.includes('$8'));assert.equal(tabRow(r)[1].callback_data,'tidepools:services');assert.match(tabRow(r)[0].text,/^• /);});
+test('default includes all hosted model profiles and both limits, not services',()=>{const r=renderView(snapshot);assert.match(r.text,/0%/);assert.match(r.text,/80%/);assert.match(r.text,/Login needed/);assert.ok(!r.text.includes('$8'));assert.deepEqual(r.buttons.map(row=>row.map(b=>b.text)),[['🔎 Details','☰ More','🔄 Refresh']]);assert.match(r.text,/⚠️ 1 need attention/);});
 test('version is single-sourced across package, manifest and header',()=>{
  for(const f of ['../package.json','../openclaw.plugin.json'])assert.equal(JSON.parse(fs.readFileSync(new URL(f,import.meta.url))).version,VERSION);
  assert.match(renderView(snapshot).text,new RegExp(`Tide Pools ${VERSION.replaceAll('.','\\.')} · Models`));
@@ -49,7 +49,7 @@ test('each entry lands in exactly one of services/attention/unmetered',()=>{
  assert.match(u,/Brave · ⚪ Dashboard only/);assert.match(u,/Coingecko · ⚪ Paid plan needed/);assert.match(u,/Slow · ⏳ Rate-limited/);
  assert.match(u,/Local runtimes · 2 profiles, no hosted meter/);assert.doesNotMatch(u,/bars =/);
  const a=renderView({providers},'attention');assert.match(a.text,/Exa · ⚠️ Check failed · HTTP 401 — Team key required/);assert.doesNotMatch(a.text,/Coingecko|Slow/);
- const fix=a.buttons.flat().find(b=>b.callback_data==='tidepools:attention');assert.match(fix.text,/^• ⚠️ Fix \(1\)/);
+ const fix=a.buttons.flat().find(b=>b.callback_data==='tidepools:attention');assert.match(fix.text,/^• ⚠️ Attention \(1\)/);
 });
 test('models: unmetered profiles collapse to one line, groups sort by display name, failure icons differ',()=>{
  const providers=[{provider:'xai',displayName:'Grok',profileId:'xai:me',windows:[{label:'week',leftPercent:98}]},{provider:'arcee',profileId:'arcee:default'},{provider:'nvidia',profileId:'nvidia:default'},
@@ -63,7 +63,7 @@ test('models: unmetered profiles collapse to one line, groups sort by display na
 test('OpenRouter defaults to dollars and warns on a nearly spent key limit',()=>{
  const providers=[{provider:'openrouter',windows:[{label:'credits',leftPercent:30},{label:'key-limit',leftPercent:82,remaining:4.1,limit:5}],openrouter:{credits:{balance:6.07}}}];
  const r=renderView({providers}).text;assert.match(r,/\$6\.07 balance/);assert.doesNotMatch(r,/30%|82%|▰|key/);
- assert.match(renderView({providers},'attention').text,/0 need fixing/);
+ assert.match(renderView({providers},'attention').text,/0 need attention/);
  providers[0].windows[1]={label:'key-limit',leftPercent:5,remaining:0.25,limit:5};assert.match(renderView({providers}).text,/\$6\.07 balance · ⚠️ key \$0\.25 left/);
  providers[0].openrouter.credits.balance=0;assert.match(renderView({providers}).text,/\$0\.00 balance/);
  const d=renderDetail({providers},'openrouter').text;assert.match(d,/Key limit: \$0\.25 of \$5\.00 left/);assert.doesNotMatch(d,/30%/);

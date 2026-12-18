@@ -4,7 +4,8 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { probeProfile } from './profile-usage.mjs';
-import { loadSdk, configuredAgents } from './sdk.mjs';
+import { loadSdk, configuredAgents, loadRuntimeConfig, defaultAgentId } from './sdk.mjs';
+import { extractSelection } from './selection.mjs';
 export const id = 'native-profiles';
 export const provider = '*';
 
@@ -33,9 +34,10 @@ export function mergeStores(scopes) {
   return [...rows.values()];
 }
 
-export async function discover({ sdk, agents } = {}) {
+export async function discover({ sdk, agents, config } = {}) {
   sdk ||= await loadSdk('provider-auth');
-  agents ||= await configuredAgents();
+  // Injected agents (tests) carry no config unless one is supplied explicitly.
+  if (!agents) { config ||= await loadRuntimeConfig(); agents = await configuredAgents(config); }
   if (!Array.isArray(agents) || !agents.length) throw new Error('No configured agents found');
   const scopes = [];
   const warnings = [];
@@ -51,12 +53,18 @@ export async function discover({ sdk, agents } = {}) {
     } catch { warnings.push(`Agent ${agent.id}: credential store unavailable`); }
   }
   if (!scopes.length) throw new Error('Configured credential stores unavailable');
-  return { profiles: mergeStores(scopes), warnings };
+  let selection = null;
+  try {
+    let def = null;
+    if (config) { try { def = await defaultAgentId(config); } catch { warnings.push('Default agent unresolved; using deterministic fallback'); } }
+    selection = extractSelection({ config, scopes, defaultAgent: def });
+  } catch { warnings.push('Profile ordering metadata unavailable; using name order'); }
+  return { profiles: mergeStores(scopes), warnings, selection };
 }
 
 export async function probe(opts = {}) {
   try {
-    const { profiles, warnings } = await discover(opts);
+    const { profiles, warnings, selection } = await discover(opts);
     const selected = profiles.filter(p => opts.includeVenice !== false || p.credential.provider !== 'venice');
     // Limit concurrent provider traffic; every profile keeps its own failure row.
     const providers = new Array(selected.length);
@@ -68,7 +76,7 @@ export async function probe(opts = {}) {
         providers[i] = await probeProfile(selected[i], probeOptions);
       }
     }));
-    return { available: true, providers, warnings, source: id };
+    return { available: true, providers, warnings, selection, source: id };
   } catch {
     // Never stringify SDK exceptions: they may contain credential material.
     return { available: false, providers: [], error: 'Native profile discovery unavailable', source: id };

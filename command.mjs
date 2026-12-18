@@ -19,7 +19,7 @@ export function createHandler({collect=collectUsageSnapshot,format=formatUsageRe
       const opts=parseQuotaArgs(ctx?.args);
       const snapshot=await collect(opts);
       if(theme!=='plain'&&!opts.full&&(!opts.filter||views.includes(opts.filter))){
-        const result=renderView(snapshot,opts.filter||'models');
+        const result=renderView(snapshot,opts.filter||'models',0,{agent:ctx?.agentId||null});
         return {text:result.text,...(ctx?.channel==='telegram'?{channelData:{telegram:{buttons:result.buttons}}}:{})};
       }
       const selected=opts.filter?{...snapshot,providers:snapshot.providers.filter(p=>[p.provider,p.displayName,p.label,p.profileId].join(' ').toLowerCase().includes(opts.filter))}:snapshot;
