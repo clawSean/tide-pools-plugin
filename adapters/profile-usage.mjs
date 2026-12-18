@@ -19,8 +19,15 @@ export function parseGrok(data) {
   const resetAt = period?.end ?? c.billingPeriodEnd ?? c.billing_period_end ?? null;
   const balance = number((c.prepaidBalance ?? c.prepaid_balance)?.val);
   const windows = pct != null && pct >= 0 ? [window(label, pct, resetAt)] : [];
+  // A CLI OAuth billing response proves subscription context only. The tier is
+  // reported solely when the response contains one; never assume a paid tier.
+  const rawTier = data.subscription_tier ?? data.subscriptionTier;
+  const tier = typeof rawTier === 'string' && rawTier.trim() ? rawTier.trim().slice(0, 40) : null;
   return {
-    windows, plan: data.subscription_tier ?? data.subscriptionTier ?? 'SuperGrok',
+    windows, plan: tier,
+    subscription: { context: 'grok-cli-oauth', tier, tierVerified: !!tier },
+    quota: { reported: windows.length > 0, period: period?.type ? label : null,
+      resetAt: typeof resetAt === 'string' || typeof resetAt === 'number' ? resetAt : null },
     billing: balance != null && balance >= 0 ? [{ type: 'balance', amount: balance / 100, unit: 'USD' }] : [],
     summary: windows.length ? null : 'Included usage not reported',
   };
@@ -106,7 +113,9 @@ export async function probeProfile(profile, { fetchFn = fetch, openaiProbe = pro
     // Explicit projection: no raw payloads, emails, key previews or auth fields.
     return { ...row, windows: result.windows || [], plan: result.plan || null,
       billing: result.billing || [], summary: result.summary || null,
-      error: result.error || null, ...(result.openrouter ? { openrouter: {
+      error: result.error || null,
+      ...(result.subscription ? { subscription: result.subscription, quota: result.quota } : {}),
+      ...(result.openrouter ? { openrouter: {
         credits: result.openrouter.credits,
         key: result.openrouter.key ? { ...result.openrouter.key, label: null } : null,
         warnings: result.openrouter.warnings?.length ? ['Some account billing data unavailable'] : [],

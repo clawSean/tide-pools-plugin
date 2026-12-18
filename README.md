@@ -70,7 +70,7 @@ file and reports private. Metadata names may contain account identities.
 | OpenAI/ChatGPT OAuth | Account-bound WHAM quota windows and credits |
 | Claude OAuth | Subscription windows and extra usage when supplied |
 | Claude setup token | Native CLI 5h/week/model quota events |
-| Grok OAuth | SuperGrok billing and included quota when supplied |
+| Grok OAuth | Subscription context, prepaid balance, and included quota/tier only when reported |
 | OpenRouter | Account credits plus current key budget/reset period |
 | Venice | USD, Diem, bundled credits via read-only rate-limit API |
 | SerpApi | Monthly searches, remaining allowance, reset |
@@ -162,7 +162,19 @@ in place. Service views paginate. Text alternatives: `/tidepools models`,
 `/tidepools services`, `/tidepools attention`, `/tidepools unmetered`.
 Local profiles appear in Unmetered; unknown is never reported as zero.
 
-Model overview semantics: OpenRouter shows purchased credit in dollars; key
-spending limits remain in detailed output. Grok shows subscription quota bars
-when reported by its subscription endpoint, otherwise “Subscription · usage
-not reported.” A zero prepaid balance is not an exhausted subscription.
+Model overview semantics: OpenRouter shows purchased credit in dollars, with a
+warning when the per-key limit is at or below 10%. Grok shows
+“Subscription · $0 prepaid” when its CLI subscription endpoint answers without a
+quota; meters appear only when reported, and a tier only when the response names
+one. A zero prepaid balance is not an exhausted subscription.
+
+### Compact navigation (2.5)
+Callback edits are plain text (no markdown). Single-account services fit on one
+line; multi-account providers get a `▸` header. Views are exclusive: Services =
+measured, Fix = login/key/billing access problems, Unmetered = dashboard-only,
+paid-plan-required, rate-limited and local runtimes (collapsed to one line).
+Models stays complete; meterless profiles collapse into one “No meter” line.
+🔎 buttons open a per-service detail (reset times, key limits, Grok auth/tier/
+quota/prepaid facts, dashboard link) with Back to the same view and page.
+Refresh keeps the current page; re-tapping an unchanged view is not an error.
+Version is single-sourced in `version.mjs`.

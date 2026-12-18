@@ -1,6 +1,6 @@
 {
   "name": "@openclaw-ext/tide-pools",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "Local service quota and credit inventory with account-scoped usage",
@@ -23,7 +23,9 @@
     "README.md",
     "COVERAGE.md",
     "dashboard.mjs",
-    "navigation.mjs"
+    "navigation.mjs",
+    "presentation.mjs",
+    "version.mjs"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",

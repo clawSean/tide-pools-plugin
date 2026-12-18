@@ -1,4 +1,6 @@
 /** Compact presentation only. Collection and full/JSON reports remain authoritative. */
+import { VERSION } from './version.mjs';
+import { subscriptionOf, grokSummary } from './presentation.mjs';
 const safe = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replace(/[\[\]*_`\r\n]/g, ' ');
 const number = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -18,8 +20,14 @@ function names(rows) {
   };
 }
 function metrics(p) {
-  const parts = (p.windows || []).map(w => `${safe(w.label)} ${w.leftPercent ?? '?'}% left`);
-  if (p.openrouter?.credits?.balance != null) parts.push(`$${number(p.openrouter.credits.balance)} account credit`);
+  if (subscriptionOf(p)) return grokSummary(p, w => `${safe(w.label)} ${w.leftPercent ?? '?'}% left`);
+  // OpenRouter purchased credit is money: show dollars, never credit percentages.
+  const openrouter = p.provider === 'openrouter';
+  const parts = (p.windows || []).filter(w => !openrouter).map(w => `${safe(w.label)} ${w.leftPercent ?? '?'}% left`);
+  if (p.openrouter?.credits?.balance != null) parts.push(`$${Number(p.openrouter.credits.balance).toFixed(2)} account credit`);
+  const key = openrouter && (p.windows || []).find(w => w.label === 'key-limit');
+  if (key && Number.isFinite(Number(key.remaining)) && Number.isFinite(Number(key.limit)))
+    parts.push(`key $${Number(key.remaining).toFixed(2)} of $${Number(key.limit).toFixed(2)} left`);
   for (const b of p.billing || []) {
     if (b.type === 'balance') parts.push(b.unit === 'USD' ? `$${number(b.amount)}` : `${number(b.amount)} ${safe(b.unit)}${b.label ? ` ${safe(b.label)}` : ' balance'}`);
     else if (b.type === 'budget') parts.push(`${number(b.used)} / ${number(b.limit)} ${safe(b.unit)} used`);
@@ -51,7 +59,7 @@ export function formatDashboard(snapshot, { rich = false, theme = 'tide' } = {})
   const models = measured.filter(p => !p.serviceScoped);
   const services = measured.filter(p => p.serviceScoped);
   const name = names(hosted);
-  const title = theme === 'plain' ? '📊 Provider Quota Board' : '🌊 Tide Pools 2.3';
+  const title = theme === 'plain' ? '📊 Provider Quota Board' : `🌊 Tide Pools ${VERSION}`;
   const lines = [`### ${title}`, `${measured.length}/${hosted.length} hosted entries measured · ${attention.length} checks need attention · ${unmetered.length} not metered`];
   const warnings = (snapshot.adapterResults || []).flatMap(r => r.warnings || []);
   if (warnings.length) lines.push(`⚠️ Partial discovery: ${warnings.map(safe).join('; ')}`);

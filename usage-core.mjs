@@ -10,6 +10,8 @@
 
 import fs from "node:fs";
 import { formatDashboard } from "./dashboard.mjs";
+import { VERSION } from "./version.mjs";
+import { subscriptionOf, grokFacts } from "./presentation.mjs";
 import os from "node:os";
 import path from "node:path";
 import { keyBudget } from "./adapters/openrouter-api.mjs";
@@ -250,6 +252,8 @@ function formatProviderLine(p) {
   if (p.profileScoped && !p.openrouter) {
     if (p.error) return `• **${name}${plan}**: unavailable — ${p.error}`;
     const chunks = (p.windows || []).map(w => `${w.label}: ${w.leftPercent ?? "?"}% left (${countdown(w.resetAt)})`);
+    // Grok: keep auth context, verified tier, quota and prepaid balance distinct.
+    if (subscriptionOf(p)) return `• **${name}**: ${[...chunks, ...grokFacts(p)].join(" | ")}`;
     for (const b of p.billing || []) {
       if (b.type === "balance") chunks.push(`${b.amount} ${b.unit} balance`);
       if (b.type === "budget") chunks.push(`${b.used} / ${b.limit} ${b.unit}`);
@@ -387,7 +391,7 @@ function formatSourceName(source) {
 export async function formatUsageReport(snapshot, opts = {}) {
   if (opts.compact) return formatDashboard(snapshot, opts);
   const theme = opts.theme || "plain";
-  const heading = theme === "plain" ? "📊 **Provider Quota Board**" : "🌊 **Tide Pools 2.3**";
+  const heading = theme === "plain" ? "📊 **Provider Quota Board**" : `🌊 **Tide Pools ${VERSION}**`;
   const includeEnrichment = opts.includeEnrichment !== false;
 
   const lines = [heading, "", "🛰️ **Providers**"];
